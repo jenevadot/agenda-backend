@@ -22,6 +22,7 @@ class EstadoCita(str, PyEnum):
     PENDIENTE_ACTUALIZACION = "pendiente_actualizacion"
     CANCELADA = "cancelada"
     COMPLETADA = "completada"
+    NO_SHOW = "no_show"
 
 
 class Cita(Base):
@@ -150,6 +151,7 @@ class Cita(Base):
     usuario = relationship("Usuario", back_populates="citas")
     servicio = relationship("Servicio", back_populates="citas")
     personal = relationship("Personal", back_populates="citas")
+    feedback = relationship("FeedbackCita", back_populates="cita", uselist=False)
 
     def __repr__(self) -> str:
         return f"<Cita(id={self.id}, confirmacion={self.numero_confirmacion}, estado={self.estado.value})>"

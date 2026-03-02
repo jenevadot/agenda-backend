@@ -86,6 +86,12 @@ class Usuario(Base):
     # Relaciones
     negocios = relationship("Negocio", back_populates="dueno")
     citas = relationship("Cita", back_populates="usuario")
+    preferencias = relationship(
+        "PreferenciasUsuario",
+        back_populates="usuario",
+        uselist=False,
+        cascade="all, delete-orphan"
+    )
 
     def __repr__(self) -> str:
         return f"<Usuario(id={self.id}, email={self.email}, rol={self.rol.value})>"

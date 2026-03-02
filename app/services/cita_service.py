@@ -131,7 +131,7 @@ class CitaService:
         await self.db.flush()
 
         # Cargar relaciones para respuesta
-        await self.db.refresh(cita, ['servicio', 'personal', 'negocio'])
+        await self.db.refresh(cita, ['servicio', 'personal', 'negocio', 'feedback'])
 
         respuesta = self._cita_a_respuesta(cita)
         status_code = 201
@@ -158,7 +158,8 @@ class CitaService:
             .options(
                 selectinload(Cita.servicio),
                 selectinload(Cita.personal),
-                selectinload(Cita.negocio)
+                selectinload(Cita.negocio),
+                selectinload(Cita.feedback)
             )
             .where(Cita.id == cita_id)
             .where(Cita.negocio_id == negocio_id)
@@ -382,6 +383,7 @@ class CitaService:
                 id=cita.personal.id,
                 nombre=cita.personal.nombre
             ),
+            tiene_feedback=cita.feedback is not None,
             creado_en=cita.creado_en,
             actualizado_en=cita.actualizado_en
         )
@@ -415,7 +417,8 @@ class CitaService:
             .options(
                 selectinload(Cita.servicio),
                 selectinload(Cita.personal),
-                selectinload(Cita.negocio)
+                selectinload(Cita.negocio),
+                selectinload(Cita.feedback)
             )
             .where(Cita.usuario_id == usuario_id)
             .order_by(Cita.fecha_hora_inicio.desc())
@@ -468,7 +471,8 @@ class CitaService:
             .options(
                 selectinload(Cita.servicio),
                 selectinload(Cita.personal),
-                selectinload(Cita.negocio)
+                selectinload(Cita.negocio),
+                selectinload(Cita.feedback)
             )
             .where(Cita.negocio_id == negocio_id)
             .order_by(Cita.fecha_hora_inicio.desc())
@@ -728,6 +732,54 @@ class CitaService:
         cita.estado = EstadoCita.CONFIRMADA
         await self.db.commit()
         await self.db.refresh(cita, ['servicio', 'personal', 'negocio'])
+        return cita
+
+    async def marcar_no_show(
+        self,
+        cita_id: UUID,
+        negocio_id: UUID,
+        usuario_id: UUID
+    ) -> Cita:
+        """
+        Marca una cita como 'no_show' (cliente no se presentó).
+
+        Solo el dueño del negocio puede realizar esta acción.
+        La cita debe ser pasada (fecha_hora_fin < ahora) y estar
+        en estado 'confirmada' o 'completada'.
+
+        Args:
+            cita_id: ID de la cita
+            negocio_id: ID del negocio
+            usuario_id: ID del usuario (debe ser dueño)
+
+        Returns:
+            Cita actualizada con estado no_show
+
+        Raises:
+            ErrorProhibido: Si el usuario no es dueño del negocio
+            ErrorValidacion: Si la cita no cumple los requisitos
+        """
+        # Verificar que es dueño
+        es_dueno = await self.verificar_es_dueno(negocio_id, usuario_id)
+        if not es_dueno:
+            raise ErrorProhibido("Solo el dueño del negocio puede marcar no asistió")
+
+        cita = await self.obtener_cita(cita_id, negocio_id)
+
+        # Verificar que la cita ya terminó
+        ahora = ahora_lima()
+        if cita.fecha_hora_fin >= ahora:
+            raise ErrorValidacion("Solo se pueden marcar como no asistió citas que ya pasaron")
+
+        # Verificar estado válido
+        if cita.estado not in [EstadoCita.CONFIRMADA, EstadoCita.COMPLETADA]:
+            raise ErrorValidacion(
+                f"No se puede marcar no asistió una cita con estado '{cita.estado.value}'"
+            )
+
+        cita.estado = EstadoCita.NO_SHOW
+        await self.db.commit()
+        await self.db.refresh(cita, ['servicio', 'personal', 'negocio', 'feedback'])
         return cita
 
     async def _slot_disponible_para_edicion(

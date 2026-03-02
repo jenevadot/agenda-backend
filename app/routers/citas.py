@@ -13,15 +13,18 @@ from app.middleware.auth import obtener_usuario_actual, obtener_usuario_actual_o
 from app.models import Usuario
 from app.schemas.auth import UsuarioEnToken
 from app.services.cita_service import CitaService
+from app.services.feedback_service import FeedbackService
 from app.schemas.cita import (
     CitaCrear,
     CitaEditar,
     CitaConfirmarEdicion,
     CitaRespuesta,
     CitasListaRespuesta,
-    CitasNegocioListaRespuesta
+    CitasNegocioListaRespuesta,
+    FeedbackCrear,
+    FeedbackRespuesta,
 )
-from app.excepciones import ErrorValidacion, ErrorProhibido
+from app.excepciones import ErrorValidacion, ErrorProhibido, ErrorNoEncontrado
 
 router = APIRouter(tags=["Citas"])
 
@@ -321,3 +324,86 @@ async def mis_citas(
         pagina=pagina,
         por_pagina=por_pagina
     )
+
+
+# ==========================================================
+# Endpoints de no-show y feedback
+# ==========================================================
+
+@router.patch(
+    "/negocios/{negocio_id}/citas/{cita_id}/no-show",
+    response_model=CitaRespuesta,
+    summary="Marcar cita como no asistió",
+    description="El dueño del negocio marca una cita pasada como 'no_show'"
+)
+async def marcar_no_show(
+    negocio_id: UUID,
+    cita_id: UUID,
+    db: AsyncSession = Depends(obtener_db),
+    usuario: UsuarioEnToken = Depends(obtener_usuario_actual)
+):
+    """
+    Marca una cita como 'no_show' (el cliente no se presentó).
+
+    Solo el dueño del negocio puede realizar esta acción.
+    La cita debe estar en estado 'confirmada' o 'completada'
+    y su fecha_hora_fin debe ser anterior al momento actual.
+    """
+    service = CitaService(db)
+    cita = await service.marcar_no_show(
+        cita_id=cita_id,
+        negocio_id=negocio_id,
+        usuario_id=usuario.id
+    )
+    return service._cita_a_respuesta(cita)
+
+
+@router.post(
+    "/citas/{cita_id}/feedback",
+    response_model=FeedbackRespuesta,
+    status_code=status.HTTP_201_CREATED,
+    summary="Crear feedback de cita",
+    description="El cliente deja feedback sobre su experiencia en la cita"
+)
+async def crear_feedback(
+    cita_id: UUID,
+    datos: FeedbackCrear,
+    db: AsyncSession = Depends(obtener_db),
+    usuario: UsuarioEnToken = Depends(obtener_usuario_actual)
+):
+    """
+    Crea el feedback de una cita completada.
+
+    Solo el cliente dueño de la cita puede dejar feedback.
+    La cita debe haber terminado y no debe estar cancelada ni no_show.
+    Solo se permite un feedback por cita.
+    """
+    service = FeedbackService(db)
+    return await service.crear_feedback(
+        cita_id=cita_id,
+        usuario_id=usuario.id,
+        datos=datos
+    )
+
+
+@router.get(
+    "/citas/{cita_id}/feedback",
+    response_model=FeedbackRespuesta,
+    summary="Obtener feedback de cita",
+    description="Obtiene el feedback de una cita si existe"
+)
+async def obtener_feedback(
+    cita_id: UUID,
+    db: AsyncSession = Depends(obtener_db),
+    usuario: UsuarioEnToken = Depends(obtener_usuario_actual)
+):
+    """
+    Obtiene el feedback de una cita.
+
+    Retorna 404 si la cita no tiene feedback registrado.
+    """
+    service = FeedbackService(db)
+    feedback = await service.obtener_feedback_cita(cita_id=cita_id)
+    if not feedback:
+        raise ErrorNoEncontrado("Esta cita no tiene feedback")
+    return feedback

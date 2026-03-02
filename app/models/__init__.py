@@ -10,6 +10,8 @@ from app.models.horario_negocio import HorarioNegocio, DIAS_SEMANA
 from app.models.fecha_excepcion import FechaExcepcion
 from app.models.cita import Cita, EstadoCita
 from app.models.idempotencia import ClaveIdempotencia
+from app.models.feedback_cita import FeedbackCita
+from app.models.preferencias_usuario import PreferenciasUsuario
 
 __all__ = [
     "Usuario",
@@ -24,4 +26,6 @@ __all__ = [
     "Cita",
     "EstadoCita",
     "ClaveIdempotencia",
+    "FeedbackCita",
+    "PreferenciasUsuario",
 ]

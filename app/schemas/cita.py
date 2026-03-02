@@ -3,6 +3,7 @@ Schemas Pydantic para citas.
 Define las estructuras de datos para crear, modificar y consultar citas.
 """
 from datetime import datetime
+from enum import Enum
 from typing import Optional, List
 from uuid import UUID
 
@@ -106,6 +107,9 @@ class CitaRespuesta(BaseModel):
     servicio: ServicioEnCita
     personal: PersonalEnCita
 
+    # Feedback
+    tiene_feedback: bool = Field(default=False, description="Si la cita ya tiene feedback")
+
     # Timestamps
     creado_en: datetime
     actualizado_en: datetime
@@ -143,3 +147,45 @@ class CitasNegocioListaRespuesta(BaseModel):
     total: int
     pagina: int
     por_pagina: int
+
+
+# ==========================================================
+# Schemas de feedback de cita
+# ==========================================================
+
+class SatisfaccionCita(str, Enum):
+    """Nivel de satisfacción general."""
+    SATISFECHO = "satisfecho"
+    NORMAL = "normal"
+    NO_SATISFECHO = "no_satisfecho"
+
+
+class MotivoCita(str, Enum):
+    """Motivos de la opinión del cliente."""
+    TECNICA = "tecnica"
+    HIGIENE = "higiene"
+    DURACION = "duracion"
+    PUNTUALIDAD = "puntualidad"
+    COMUNICACION = "comunicacion"
+
+
+class FeedbackCrear(BaseModel):
+    """Datos para crear feedback de una cita."""
+    satisfaccion: SatisfaccionCita = Field(..., description="Satisfacción general del servicio")
+    motivos: List[MotivoCita] = Field(default=[], description="Motivos de la opinión")
+    recomienda: bool = Field(..., description="Si recomendaría la barbería")
+    comentario: Optional[str] = Field(None, max_length=500, description="Comentario libre")
+
+
+class FeedbackRespuesta(BaseModel):
+    """Respuesta con el feedback de una cita."""
+    id: UUID
+    cita_id: UUID
+    satisfaccion: str
+    motivos: List[str]
+    recomienda: bool
+    comentario: Optional[str]
+    creado_en: datetime
+
+    class Config:
+        from_attributes = True
